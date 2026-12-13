@@ -2,6 +2,8 @@
 
 pub mod cli;
 pub mod config;
+pub mod engine;
+pub mod output;
 pub mod utils;
 pub mod validator;
 
