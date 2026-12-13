@@ -1,5 +1,7 @@
+pub mod deliverability;
 pub mod dns;
 pub mod domain;
+pub mod smtp;
 pub mod syntax;
 
 use serde::{Deserialize, Serialize};
