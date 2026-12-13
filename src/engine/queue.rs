@@ -32,13 +32,12 @@ pub async fn count_non_empty_lines(path: &Path) -> Result<u64, ValidMailError> {
 
     loop {
         buf.clear();
-        let read = reader
-            .read_until(b'\n', &mut buf)
-            .await
-            .map_err(|source| ValidMailError::InputOpen {
+        let read = reader.read_until(b'\n', &mut buf).await.map_err(|source| {
+            ValidMailError::InputOpen {
                 path: path.to_path_buf(),
                 source,
-            })?;
+            }
+        })?;
         if read == 0 {
             break;
         }

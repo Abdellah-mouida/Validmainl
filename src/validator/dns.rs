@@ -40,7 +40,8 @@ pub enum IpLookupOutcome {
 
 /// Async DNS lookup abstraction allowing real `hickory-resolver` and deterministic mocks.
 pub trait DnsLookup: Send + Sync {
-    fn lookup_mx<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, (MxLookupOutcome, Duration, bool)>;
+    fn lookup_mx<'a>(&'a self, domain: &'a str)
+    -> BoxFuture<'a, (MxLookupOutcome, Duration, bool)>;
     fn lookup_ips<'a>(&'a self, host: &'a str) -> BoxFuture<'a, (IpLookupOutcome, Duration, bool)>;
 }
 
@@ -101,7 +102,10 @@ fn classify_net_error_ip(err: &NetError) -> IpLookupOutcome {
 }
 
 impl DnsLookup for HickoryDnsLookup {
-    fn lookup_mx<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, (MxLookupOutcome, Duration, bool)> {
+    fn lookup_mx<'a>(
+        &'a self,
+        domain: &'a str,
+    ) -> BoxFuture<'a, (MxLookupOutcome, Duration, bool)> {
         Box::pin(async move {
             let fqdn = ensure_fqdn(domain);
             match self.resolver.mx_lookup(fqdn).await {
@@ -194,7 +198,10 @@ impl CachedDnsLookup {
         }
     }
 
-    fn get_cached<T: Clone>(cache: &RwLock<HashMap<String, CacheEntry<T>>>, key: &str) -> Option<T> {
+    fn get_cached<T: Clone>(
+        cache: &RwLock<HashMap<String, CacheEntry<T>>>,
+        key: &str,
+    ) -> Option<T> {
         let now = Instant::now();
         let guard = cache.read().ok()?;
         guard.get(key).and_then(|entry| {
@@ -242,7 +249,10 @@ impl CachedDnsLookup {
 }
 
 impl DnsLookup for CachedDnsLookup {
-    fn lookup_mx<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, (MxLookupOutcome, Duration, bool)> {
+    fn lookup_mx<'a>(
+        &'a self,
+        domain: &'a str,
+    ) -> BoxFuture<'a, (MxLookupOutcome, Duration, bool)> {
         Box::pin(async move {
             let key = domain.to_ascii_lowercase();
             if let Some(cached) = Self::get_cached(&self.mx_cache, &key) {
@@ -303,7 +313,10 @@ impl MockDnsLookup {
 }
 
 impl DnsLookup for MockDnsLookup {
-    fn lookup_mx<'a>(&'a self, domain: &'a str) -> BoxFuture<'a, (MxLookupOutcome, Duration, bool)> {
+    fn lookup_mx<'a>(
+        &'a self,
+        domain: &'a str,
+    ) -> BoxFuture<'a, (MxLookupOutcome, Duration, bool)> {
         Box::pin(async move {
             self.mx_queries
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);

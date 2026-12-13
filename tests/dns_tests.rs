@@ -3,11 +3,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use validmail::validator::DomainStatus;
-use validmail::validator::dns::{
-    CachedDnsLookup, IpLookupOutcome, MockDnsLookup, MxLookupOutcome,
-};
-use validmail::validator::domain::verify_domain;
 use validmail::validator::MxHost;
+use validmail::validator::dns::{CachedDnsLookup, IpLookupOutcome, MockDnsLookup, MxLookupOutcome};
+use validmail::validator::domain::verify_domain;
 
 #[tokio::test]
 async fn verifies_mx_ordering_null_mx_no_infra_and_temp_dns_failures() {

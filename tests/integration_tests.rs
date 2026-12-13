@@ -122,12 +122,19 @@ async fn handles_empty_file_and_missing_file_gracefully() {
         no_color: true,
         json: true,
     };
-    run_with_cancellation(cfg_empty, dns.clone(), smtp.clone(), CancellationToken::new())
-        .await
-        .expect("empty bulk succeeds cleanly");
+    run_with_cancellation(
+        cfg_empty,
+        dns.clone(),
+        smtp.clone(),
+        CancellationToken::new(),
+    )
+    .await
+    .expect("empty bulk succeeds cleanly");
 
     let cfg_missing = RunConfig {
-        mode: RunMode::Bulk(PathBuf::from("/tmp/definitely_missing_validmail_input_12345.txt")),
+        mode: RunMode::Bulk(PathBuf::from(
+            "/tmp/definitely_missing_validmail_input_12345.txt",
+        )),
         output_path: None,
         output_format: None,
         workers: 4,

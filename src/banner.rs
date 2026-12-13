@@ -30,12 +30,36 @@ pub async fn render_startup_banner<W: Write>(writer: &mut W, theme: &Theme) {
     };
 
     let gradient = [
-        crossterm::style::Color::Rgb { r: 61, g: 139, b: 255 },
-        crossterm::style::Color::Rgb { r: 49, g: 118, b: 235 },
-        crossterm::style::Color::Rgb { r: 38, g: 98, b: 210 },
-        crossterm::style::Color::Rgb { r: 29, g: 79, b: 180 },
-        crossterm::style::Color::Rgb { r: 23, g: 59, b: 145 },
-        crossterm::style::Color::Rgb { r: 19, g: 47, b: 112 },
+        crossterm::style::Color::Rgb {
+            r: 61,
+            g: 139,
+            b: 255,
+        },
+        crossterm::style::Color::Rgb {
+            r: 49,
+            g: 118,
+            b: 235,
+        },
+        crossterm::style::Color::Rgb {
+            r: 38,
+            g: 98,
+            b: 210,
+        },
+        crossterm::style::Color::Rgb {
+            r: 29,
+            g: 79,
+            b: 180,
+        },
+        crossterm::style::Color::Rgb {
+            r: 23,
+            g: 59,
+            b: 145,
+        },
+        crossterm::style::Color::Rgb {
+            r: 19,
+            g: 47,
+            b: 112,
+        },
     ];
 
     let _ = writeln!(writer);

@@ -55,7 +55,11 @@ pub fn render_bulk_summary<W: Write>(
             writer,
             "  {:<22} {}",
             theme.paint("SKIPPED EMPTY LINES", palette::TEXT_SECONDARY, None),
-            theme.paint(&format_number(snap.skipped_lines), palette::TEXT_SECONDARY, None)
+            theme.paint(
+                &format_number(snap.skipped_lines),
+                palette::TEXT_SECONDARY,
+                None
+            )
         );
     }
     let _ = writeln!(writer);

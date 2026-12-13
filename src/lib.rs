@@ -60,7 +60,6 @@ pub async fn run_with_cancellation(
     smtp: Arc<dyn SmtpProber>,
     cancel: CancellationToken,
 ) -> Result<(), ValidMailError> {
-
     let mut exporter = match (&config.output_path, config.output_format) {
         (Some(path), Some(fmt)) => Some(ResultExporter::create_new(path, fmt)?),
         _ => None,
@@ -83,7 +82,8 @@ pub async fn run_with_cancellation(
                 render_startup_banner(&mut out, &progress_theme).await;
             }
 
-            let validator = EmailValidator::new(dns, smtp, config.timeout).with_catch_all_probe(true);
+            let validator =
+                EmailValidator::new(dns, smtp, config.timeout).with_catch_all_probe(true);
             let mut progress = SingleProgressView::new(email, progress_theme);
             let result = validator
                 .validate_with_progress(email, cancel.clone(), |stage| {
@@ -130,7 +130,8 @@ pub async fn run_with_cancellation(
             let stats = Arc::new(ScanStats::new(total_lines));
             let validator = Arc::new(EmailValidator::new(dns, smtp, config.timeout));
 
-            let (event_tx, mut event_rx) = mpsc::channel::<EngineEvent>((config.workers * 4).max(32));
+            let (event_tx, mut event_rx) =
+                mpsc::channel::<EngineEvent>((config.workers * 4).max(32));
             let engine_stats = Arc::clone(&stats);
             let engine_cancel = cancel.clone();
             let input_path = file.clone();

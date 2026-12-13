@@ -64,7 +64,8 @@ fn bench_pipeline_cached_mock(c: &mut Criterion) {
                     let v = Arc::clone(&validator);
                     set.spawn(async move {
                         let email = format!("user{i}@gmail.com");
-                        v.validate(black_box(&email), CancellationToken::new()).await
+                        v.validate(black_box(&email), CancellationToken::new())
+                            .await
                     });
                 }
                 while let Some(res) = set.join_next().await {

@@ -16,12 +16,7 @@ pub fn spinner_frame(tick: usize, unicode: bool) -> &'static str {
 }
 
 /// Renders an aligned progress bar such as `[████████░░░░░░░░░░░░]  32%  400 / 1,250`.
-pub fn format_progress_bar(
-    completed: u64,
-    total: u64,
-    bar_width: usize,
-    theme: &Theme,
-) -> String {
+pub fn format_progress_bar(completed: u64, total: u64, bar_width: usize, theme: &Theme) -> String {
     let ratio = if total == 0 {
         0.0
     } else {

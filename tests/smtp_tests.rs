@@ -120,7 +120,9 @@ async fn gmail_accept_and_reject_are_classified_conservatively() {
             enhanced_code: Some("5.1.1".to_string()),
             banner: Some("mx.google.com ESMTP".to_string()),
             capabilities: vec!["STARTTLS".to_string()],
-            raw_reply: Some("5.1.1 The email account that you tried to reach does not exist.".to_string()),
+            raw_reply: Some(
+                "5.1.1 The email account that you tried to reach does not exist.".to_string(),
+            ),
             detail: "SMTP RCPT permanently rejected (550)".to_string(),
         },
     );

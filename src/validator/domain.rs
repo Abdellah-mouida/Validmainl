@@ -4,7 +4,11 @@ use crate::validator::dns::{DnsLookup, IpLookupOutcome, MxLookupOutcome};
 use crate::validator::{DomainReport, DomainStatus, MxHost};
 
 /// Verifies domain existence, MX records (sorted by priority), Null MX, and IP reachability.
-pub async fn verify_domain(ascii_domain: &str, dns: &dyn DnsLookup, timeout: Duration) -> DomainReport {
+pub async fn verify_domain(
+    ascii_domain: &str,
+    dns: &dyn DnsLookup,
+    timeout: Duration,
+) -> DomainReport {
     let mx_lookup = tokio::time::timeout(timeout, dns.lookup_mx(ascii_domain)).await;
 
     let (outcome, from_cache) = match mx_lookup {
@@ -35,17 +39,22 @@ pub async fn verify_domain(ascii_domain: &str, dns: &dyn DnsLookup, timeout: Dur
             from_cache,
             detail: format!("Temporary DNS failure during MX lookup: {err}"),
         },
-        MxLookupOutcome::NoRecords => verify_implicit_mx(ascii_domain, dns, timeout, from_cache).await,
+        MxLookupOutcome::NoRecords => {
+            verify_implicit_mx(ascii_domain, dns, timeout, from_cache).await
+        }
         MxLookupOutcome::Records(mut hosts) => {
             // RFC 7505 Null MX: single record with priority 0 and "." exchange.
-            let is_null_mx = hosts.iter().all(|h| h.priority == 0 && (h.exchange == "." || h.exchange.is_empty()));
+            let is_null_mx = hosts
+                .iter()
+                .all(|h| h.priority == 0 && (h.exchange == "." || h.exchange.is_empty()));
             if is_null_mx && !hosts.is_empty() {
                 return DomainReport {
                     status: DomainStatus::NullMx,
                     mx_hosts: hosts,
                     resolved_ips: 0,
                     from_cache,
-                    detail: "Domain publishes a Null MX record (RFC 7505: accepts no mail)".to_string(),
+                    detail: "Domain publishes a Null MX record (RFC 7505: accepts no mail)"
+                        .to_string(),
                 };
             }
 

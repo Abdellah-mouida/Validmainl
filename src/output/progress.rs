@@ -82,10 +82,22 @@ impl SingleProgressView {
             self.theme.paint("Checking:", palette::TEXT_SECONDARY, None),
             self.theme.paint_bold(&self.email, palette::TEXT_MAIN, None)
         );
-        let l1 = format!("    ├─ Syntax: {}", self.theme.paint(&self.syntax, palette::TEXT_MAIN, None));
-        let l2 = format!("    ├─ DNS:    {}", self.theme.paint(&self.dns, palette::TEXT_MAIN, None));
-        let l3 = format!("    ├─ MX:     {}", self.theme.paint(&self.mx, palette::TEXT_MAIN, None));
-        let l4 = format!("    └─ SMTP:   {}", self.theme.paint(&self.smtp, palette::TEXT_MAIN, None));
+        let l1 = format!(
+            "    ├─ Syntax: {}",
+            self.theme.paint(&self.syntax, palette::TEXT_MAIN, None)
+        );
+        let l2 = format!(
+            "    ├─ DNS:    {}",
+            self.theme.paint(&self.dns, palette::TEXT_MAIN, None)
+        );
+        let l3 = format!(
+            "    ├─ MX:     {}",
+            self.theme.paint(&self.mx, palette::TEXT_MAIN, None)
+        );
+        let l4 = format!(
+            "    └─ SMTP:   {}",
+            self.theme.paint(&self.smtp, palette::TEXT_MAIN, None)
+        );
 
         let _ = writeln!(writer, "{head}");
         let _ = writeln!(writer, "{l1}");
@@ -110,11 +122,7 @@ impl SingleProgressView {
 }
 
 /// Renders the detailed single-email validation card.
-pub fn render_single_result<W: Write>(
-    writer: &mut W,
-    res: &ValidationResult,
-    theme: &Theme,
-) {
+pub fn render_single_result<W: Write>(writer: &mut W, res: &ValidationResult, theme: &Theme) {
     let border = theme.paint(
         "  ──────────────────────────────────────────────────────────────────",
         palette::BORDER_BLUE,
@@ -213,12 +221,7 @@ pub fn render_single_result<W: Write>(
     let _ = writer.flush();
 }
 
-fn print_stage_row<W: Write>(
-    writer: &mut W,
-    name: &str,
-    summary: &StageSummary,
-    theme: &Theme,
-) {
+fn print_stage_row<W: Write>(writer: &mut W, name: &str, summary: &StageSummary, theme: &Theme) {
     let (glyph, color) = match summary.state {
         StageState::Passed => (theme.icons.valid, palette::VALID_GREEN),
         StageState::Failed => (theme.icons.invalid, palette::INVALID_RED),
@@ -234,7 +237,10 @@ fn print_stage_row<W: Write>(
     );
 }
 
-fn status_style(status: ValidationStatus, theme: &Theme) -> (&'static str, crossterm::style::Color) {
+fn status_style(
+    status: ValidationStatus,
+    theme: &Theme,
+) -> (&'static str, crossterm::style::Color) {
     match status {
         ValidationStatus::Valid => (theme.icons.valid, palette::VALID_GREEN),
         ValidationStatus::Invalid => (theme.icons.invalid, palette::INVALID_RED),
@@ -306,7 +312,8 @@ impl BulkLiveRenderer {
         let _ = writeln!(
             writer,
             "  {} Loaded {} email addresses.",
-            self.theme.paint(self.theme.icons.valid, palette::VALID_GREEN, None),
+            self.theme
+                .paint(self.theme.icons.valid, palette::VALID_GREEN, None),
             self.theme
                 .paint_bold(&format_number(total), palette::TEXT_MAIN, None)
         );
@@ -335,11 +342,15 @@ impl BulkLiveRenderer {
         let line = format!(
             "  {} {:<36} {}  {}",
             self.theme.paint_bold(glyph, color, None),
-            self.theme.paint(&truncate_pad(&res.email, 36), palette::TEXT_MAIN, None),
+            self.theme
+                .paint(&truncate_pad(&res.email, 36), palette::TEXT_MAIN, None),
             self.theme
                 .paint_bold(&format!("{:<7}", res.status.as_str()), color, None),
-            self.theme
-                .paint(&format!("[{}ms]", res.duration_ms), palette::TEXT_SECONDARY, None),
+            self.theme.paint(
+                &format!("[{}ms]", res.duration_ms),
+                palette::TEXT_SECONDARY,
+                None
+            ),
         );
 
         if self.theme.animated {
@@ -399,33 +410,42 @@ impl BulkLiveRenderer {
             "  {} {} {}",
             self.theme.paint(spin, palette::ACCENT_BLUE, None),
             self.theme.paint("Checking:", palette::TEXT_SECONDARY, None),
-            self.theme.paint(&self.active_stage_text, palette::TEXT_MAIN, None)
+            self.theme
+                .paint(&self.active_stage_text, palette::TEXT_MAIN, None)
         );
         let stats_hdr = format!(
             "  {} {}",
-            self.theme.paint(self.theme.icons.stats, palette::ACCENT_BLUE, None),
-            self.theme.paint_bold("LIVE STATISTICS", palette::TEXT_MAIN, None)
+            self.theme
+                .paint(self.theme.icons.stats, palette::ACCENT_BLUE, None),
+            self.theme
+                .paint_bold("LIVE STATISTICS", palette::TEXT_MAIN, None)
         );
         let row1 = format!(
             "  {} Valid: {:<10} {} Invalid: {:<10} {} Unknown: {:<10}",
-            self.theme.paint(self.theme.icons.valid, palette::VALID_GREEN, None),
+            self.theme
+                .paint(self.theme.icons.valid, palette::VALID_GREEN, None),
             self.theme
                 .paint_bold(&format_number(snap.valid), palette::VALID_GREEN, None),
-            self.theme.paint(self.theme.icons.invalid, palette::INVALID_RED, None),
+            self.theme
+                .paint(self.theme.icons.invalid, palette::INVALID_RED, None),
             self.theme
                 .paint_bold(&format_number(snap.invalid), palette::INVALID_RED, None),
-            self.theme.paint(self.theme.icons.unknown, palette::UNKNOWN_YELLOW, None),
+            self.theme
+                .paint(self.theme.icons.unknown, palette::UNKNOWN_YELLOW, None),
             self.theme
                 .paint_bold(&format_number(snap.unknown), palette::UNKNOWN_YELLOW, None),
         );
         let row2 = format!(
             "  {} Remaining: {:<8} {} Speed: {:.1} emails/sec   {} Elapsed: {}",
-            self.theme.paint(self.theme.icons.running, palette::ACCENT_BLUE, None),
+            self.theme
+                .paint(self.theme.icons.running, palette::ACCENT_BLUE, None),
             self.theme
                 .paint(&format_number(snap.remaining), palette::TEXT_MAIN, None),
-            self.theme.paint(self.theme.icons.speed, palette::ACCENT_BLUE, None),
+            self.theme
+                .paint(self.theme.icons.speed, palette::ACCENT_BLUE, None),
             snap.emails_per_sec(),
-            self.theme.paint(self.theme.icons.timer, palette::TEXT_SECONDARY, None),
+            self.theme
+                .paint(self.theme.icons.timer, palette::TEXT_SECONDARY, None),
             format_elapsed(snap.elapsed),
         );
 

@@ -9,14 +9,46 @@ pub mod palette {
 
     pub const BG_PRIMARY: Color = Color::Rgb { r: 0, g: 0, b: 0 };
     pub const BG_SECONDARY: Color = Color::Rgb { r: 8, g: 13, b: 26 };
-    pub const PANEL_DARK_BLUE: Color = Color::Rgb { r: 16, g: 27, b: 53 };
-    pub const BORDER_BLUE: Color = Color::Rgb { r: 23, g: 59, b: 112 };
-    pub const ACCENT_BLUE: Color = Color::Rgb { r: 61, g: 139, b: 255 };
-    pub const VALID_GREEN: Color = Color::Rgb { r: 34, g: 197, b: 94 };
-    pub const INVALID_RED: Color = Color::Rgb { r: 239, g: 68, b: 68 };
-    pub const UNKNOWN_YELLOW: Color = Color::Rgb { r: 234, g: 179, b: 8 };
-    pub const TEXT_SECONDARY: Color = Color::Rgb { r: 136, g: 146, b: 166 };
-    pub const TEXT_MAIN: Color = Color::Rgb { r: 230, g: 237, b: 247 };
+    pub const PANEL_DARK_BLUE: Color = Color::Rgb {
+        r: 16,
+        g: 27,
+        b: 53,
+    };
+    pub const BORDER_BLUE: Color = Color::Rgb {
+        r: 23,
+        g: 59,
+        b: 112,
+    };
+    pub const ACCENT_BLUE: Color = Color::Rgb {
+        r: 61,
+        g: 139,
+        b: 255,
+    };
+    pub const VALID_GREEN: Color = Color::Rgb {
+        r: 34,
+        g: 197,
+        b: 94,
+    };
+    pub const INVALID_RED: Color = Color::Rgb {
+        r: 239,
+        g: 68,
+        b: 68,
+    };
+    pub const UNKNOWN_YELLOW: Color = Color::Rgb {
+        r: 234,
+        g: 179,
+        b: 8,
+    };
+    pub const TEXT_SECONDARY: Color = Color::Rgb {
+        r: 136,
+        g: 146,
+        b: 166,
+    };
+    pub const TEXT_MAIN: Color = Color::Rgb {
+        r: 230,
+        g: 237,
+        b: 247,
+    };
 }
 
 /// Consistent status and telemetry glyphs with ASCII fallbacks.
@@ -134,12 +166,7 @@ impl Theme {
         if let Some(b) = bg {
             let _ = write!(out, "{}", SetBackgroundColor(b));
         }
-        let _ = write!(
-            out,
-            "\x1b[1m{}{text}{}",
-            SetForegroundColor(fg),
-            ResetColor
-        );
+        let _ = write!(out, "\x1b[1m{}{text}{}", SetForegroundColor(fg), ResetColor);
         out
     }
 

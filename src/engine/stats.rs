@@ -146,9 +146,7 @@ impl StatsSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::validator::{
-        Confidence, MailboxVerdict, StageState, StageSummary, SyntaxReport,
-    };
+    use crate::validator::{Confidence, MailboxVerdict, StageState, StageSummary, SyntaxReport};
 
     fn fake_result(status: ValidationStatus) -> ValidationResult {
         let s = StageSummary {

@@ -165,7 +165,10 @@ impl TcpSmtpProber {
                 banner: Some(banner_reply.first_line),
                 capabilities: Vec::new(),
                 raw_reply: Some(banner_reply.text),
-                detail: format!("SMTP server refused session at banner ({})", banner_reply.code),
+                detail: format!(
+                    "SMTP server refused session at banner ({})",
+                    banner_reply.code
+                ),
             };
         }
         let banner = Some(banner_reply.first_line.clone());
@@ -268,7 +271,10 @@ impl TcpSmtpProber {
                 format!("SMTP server throttled/rate-limited ({})", rcpt_reply.code)
             }
             SmtpOutcome::TemporaryFailure => {
-                format!("SMTP temporary rejection / greylisting ({})", rcpt_reply.code)
+                format!(
+                    "SMTP temporary rejection / greylisting ({})",
+                    rcpt_reply.code
+                )
             }
             SmtpOutcome::ProtocolError => {
                 format!("SMTP policy or protocol response ({})", rcpt_reply.code)
@@ -674,7 +680,9 @@ mod tests {
 
     use super::*;
 
-    async fn spawn_mock_smtp_server(rcpt_reply: &'static str) -> (u16, tokio::task::JoinHandle<()>) {
+    async fn spawn_mock_smtp_server(
+        rcpt_reply: &'static str,
+    ) -> (u16, tokio::task::JoinHandle<()>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let port = listener.local_addr().expect("addr").port();
         let handle = tokio::spawn(async move {
@@ -735,8 +743,7 @@ mod tests {
         assert!(res_ok.capabilities.contains(&"STARTTLS".to_string()));
         let _ = h1.await;
 
-        let (port_rej, h2) =
-            spawn_mock_smtp_server("550 5.1.1 User unknown").await;
+        let (port_rej, h2) = spawn_mock_smtp_server("550 5.1.1 User unknown").await;
         let prober_rej = TcpSmtpProber::with_port(port_rej);
         let res_rej = prober_rej
             .probe(
@@ -751,8 +758,7 @@ mod tests {
         assert_eq!(res_rej.enhanced_code.as_deref(), Some("5.1.1"));
         let _ = h2.await;
 
-        let (port_tmp, h3) =
-            spawn_mock_smtp_server("450 4.2.0 Greylisted, try again").await;
+        let (port_tmp, h3) = spawn_mock_smtp_server("450 4.2.0 Greylisted, try again").await;
         let prober_tmp = TcpSmtpProber::with_port(port_tmp);
         let res_tmp = prober_tmp
             .probe(

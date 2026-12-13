@@ -10,7 +10,11 @@ fn validates_diverse_gmail_and_rfc_addresses() {
         "info@bücher.de",
     ] {
         let report = parse_and_validate_syntax(addr);
-        assert!(report.valid, "expected valid syntax for {addr}: {}", report.detail);
+        assert!(
+            report.valid,
+            "expected valid syntax for {addr}: {}",
+            report.detail
+        );
     }
 }
 

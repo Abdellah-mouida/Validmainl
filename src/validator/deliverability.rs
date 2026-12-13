@@ -81,7 +81,12 @@ impl EmailValidator {
         let probe_email = normalized_email.as_deref().unwrap_or(&display_email);
 
         if cancel.is_cancelled() {
-            return build_cancelled(&display_email, normalized_email, syntax_report, start.elapsed());
+            return build_cancelled(
+                &display_email,
+                normalized_email,
+                syntax_report,
+                start.elapsed(),
+            );
         }
 
         // Stage 2: Domain & MX DNS Verification
@@ -106,7 +111,12 @@ impl EmailValidator {
         }
 
         if cancel.is_cancelled() {
-            return build_cancelled(&display_email, normalized_email, syntax_report, start.elapsed());
+            return build_cancelled(
+                &display_email,
+                normalized_email,
+                syntax_report,
+                start.elapsed(),
+            );
         }
 
         // Stage 3: Mail server SMTP verification
@@ -180,7 +190,9 @@ fn detect_provider(ascii_domain: &str, mx_hosts: &[MxHost]) -> Option<String> {
         return Some("Microsoft 365 / Outlook".to_string());
     }
     if matches!(ascii_domain, "yahoo.com" | "ymail.com" | "rocketmail.com")
-        || mx_hosts.iter().any(|m| m.exchange.ends_with(".yahoodns.net"))
+        || mx_hosts
+            .iter()
+            .any(|m| m.exchange.ends_with(".yahoodns.net"))
     {
         return Some("Yahoo Mail".to_string());
     }
@@ -188,7 +200,8 @@ fn detect_provider(ascii_domain: &str, mx_hosts: &[MxHost]) -> Option<String> {
 }
 
 fn is_anti_enumeration_provider(provider_hint: Option<&str>) -> bool {
-    provider_hint.is_some_and(|p| p.contains("Google") || p.contains("Microsoft") || p.contains("Yahoo"))
+    provider_hint
+        .is_some_and(|p| p.contains("Google") || p.contains("Microsoft") || p.contains("Yahoo"))
 }
 
 fn build_syntax_failure(
@@ -484,7 +497,8 @@ fn classify_deliverability(
                         msg,
                     )
                 } else {
-                    let msg = "Syntax valid, MX resolved, and mail server accepted RCPT TO probe".to_string();
+                    let msg = "Syntax valid, MX resolved, and mail server accepted RCPT TO probe"
+                        .to_string();
                     (
                         ValidationStatus::Valid,
                         Confidence::High,
@@ -736,7 +750,8 @@ mod tests {
             "mail.catchall.org",
             IpLookupOutcome::Found(vec![IpAddr::V4(Ipv4Addr::new(203, 0, 113, 10))]),
         );
-        let validator = EmailValidator::new(dns, smtp, Duration::from_secs(2)).with_catch_all_probe(true);
+        let validator =
+            EmailValidator::new(dns, smtp, Duration::from_secs(2)).with_catch_all_probe(true);
 
         let result = validator
             .validate("user@catchall.org", CancellationToken::new())

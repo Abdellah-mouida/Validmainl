@@ -38,8 +38,7 @@ pub async fn run_bulk_engine(
     let reader_cancel = cancel.clone();
     let reader_event_tx = event_tx.clone();
     let reader_handle = tokio::spawn(async move {
-        if let Err(err) =
-            stream_email_lines(&input_path, job_tx, reader_stats, reader_cancel).await
+        if let Err(err) = stream_email_lines(&input_path, job_tx, reader_stats, reader_cancel).await
         {
             let _ = reader_event_tx
                 .send(EngineEvent::ReaderError(err.to_string()))

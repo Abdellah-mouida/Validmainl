@@ -154,7 +154,10 @@ mod tests {
         std::fs::write(&path, "existing").expect("seed");
 
         let err = ResultExporter::create_new(&path, OutputFormat::Csv);
-        assert!(matches!(err, Err(ValidMailError::OutputAlreadyExists { .. })));
+        assert!(matches!(
+            err,
+            Err(ValidMailError::OutputAlreadyExists { .. })
+        ));
         assert_eq!(std::fs::read_to_string(&path).expect("read"), "existing");
     }
 
