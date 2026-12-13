@@ -1,3 +1,5 @@
+pub mod syntax;
+
 use serde::{Deserialize, Serialize};
 
 /// Final classification of an email validation run.
