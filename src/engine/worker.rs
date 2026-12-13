@@ -88,11 +88,12 @@ pub async fn run_bulk_engine_from_file(
                                     });
                                 })
                                 .await;
-                            // Wait for the result event to be queued before updating stats so
-                            // completed counts and emitted/exported results stay aligned.
+                            // Reserve event capacity before mutating stats so completed counts
+                            // and emitted/exported results cannot diverge if aborted mid-await.
                             let status = result.status;
-                            if tx.send(EngineEvent::Result(Box::new(result))).await.is_ok() {
+                            if let Ok(permit) = tx.reserve().await {
                                 s.record_status(status);
+                                permit.send(EngineEvent::Result(Box::new(result)));
                             }
                         });
                     }
