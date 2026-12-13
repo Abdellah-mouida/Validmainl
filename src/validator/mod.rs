@@ -1,3 +1,5 @@
+pub mod dns;
+pub mod domain;
 pub mod syntax;
 
 use serde::{Deserialize, Serialize};
