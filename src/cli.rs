@@ -40,6 +40,10 @@ pub struct CliArgs {
     /// Emit machine-readable JSON on stdout (progress/UI routed to stderr)
     #[arg(long = "json")]
     pub json: bool,
+
+    /// Pre-count input lines before scanning (two-pass read) to show exact % from start
+    #[arg(long = "count-first")]
+    pub count_first: bool,
 }
 
 #[cfg(test)]

@@ -3,13 +3,36 @@ use std::io::Write;
 
 use crossterm::cursor;
 use crossterm::execute;
-use crossterm::terminal::{Clear, ClearType};
+use crossterm::terminal::{self, Clear, ClearType};
 
 use crate::engine::StatsSnapshot;
 use crate::output::animation::{format_elapsed, format_number, format_progress_bar, spinner_frame};
 use crate::output::colors::{Theme, palette};
 use crate::validator::deliverability::ValidationStage;
 use crate::validator::{StageState, StageSummary, ValidationResult, ValidationStatus};
+
+fn terminal_cols() -> usize {
+    terminal::size()
+        .map(|(cols, _)| (cols as usize).max(32))
+        .unwrap_or(80)
+}
+
+/// Truncates a plain (non-ANSI) string cleanly to `max_chars` with `...` if needed.
+fn clamp_plain(s: &str, max_chars: usize) -> String {
+    if max_chars == 0 {
+        return String::new();
+    }
+    let char_count = s.chars().count();
+    if char_count <= max_chars {
+        s.to_string()
+    } else if max_chars <= 3 {
+        s.chars().take(max_chars).collect()
+    } else {
+        let mut out: String = s.chars().take(max_chars - 3).collect();
+        out.push_str("...");
+        out
+    }
+}
 
 /// Renders single-email live stage updates when running on an interactive TTY.
 pub struct SingleProgressView {
@@ -75,12 +98,18 @@ impl SingleProgressView {
                 Clear(ClearType::FromCursorDown)
             );
         }
+        let cols = terminal_cols();
         let spin = spinner_frame(self.tick, self.theme.icons.unicode);
+        let max_email = cols.saturating_sub(15).max(12);
         let head = format!(
             "  {} {} {}",
             self.theme.paint(spin, palette::ACCENT_BLUE, None),
             self.theme.paint("Checking:", palette::TEXT_SECONDARY, None),
-            self.theme.paint_bold(&self.email, palette::TEXT_MAIN, None)
+            self.theme.paint_bold(
+                &clamp_plain(&self.email, max_email),
+                palette::TEXT_MAIN,
+                None
+            )
         );
         let l1 = format!(
             "    ├─ Syntax: {}",
@@ -123,8 +152,10 @@ impl SingleProgressView {
 
 /// Renders the detailed single-email validation card.
 pub fn render_single_result<W: Write>(writer: &mut W, res: &ValidationResult, theme: &Theme) {
+    let cols = terminal_cols();
+    let rule_w = cols.saturating_sub(4).clamp(24, 66);
     let border = theme.paint(
-        "  ──────────────────────────────────────────────────────────────────",
+        &format!("  {}", "─".repeat(rule_w)),
         palette::BORDER_BLUE,
         Some(palette::BG_PRIMARY),
     );
@@ -276,21 +307,40 @@ impl BulkLiveRenderer {
         }
     }
 
-    pub fn print_header<W: Write>(&self, writer: &mut W, total: u64, workers: usize) {
+    pub fn print_header<W: Write>(&self, writer: &mut W, total: Option<u64>, workers: usize) {
+        let cols = terminal_cols();
+        let inner_w = cols.saturating_sub(4).clamp(32, 64);
+        let top = format!("  ┌{}┐", "─".repeat(inner_w));
+        let bot = format!("  └{}┘", "─".repeat(inner_w));
+        let title_raw = "VALIDMAIL ENGINE";
+        let pad_l = inner_w.saturating_sub(title_raw.len()) / 2;
+        let pad_r = inner_w.saturating_sub(title_raw.len() + pad_l);
+        let title_line = format!(
+            "  │{}{}{}│",
+            " ".repeat(pad_l),
+            title_raw,
+            " ".repeat(pad_r)
+        );
+
+        let targets_label = total.map_or_else(|| "Streaming".to_string(), format_number);
+        let meta_plain = clamp_plain(
+            &format!("  Targets: {targets_label}   Workers: {workers}   Streaming I/O"),
+            inner_w,
+        );
+        let meta_pad = inner_w.saturating_sub(meta_plain.chars().count());
+        let meta_line = format!("  │{meta_plain}{}│", " ".repeat(meta_pad));
+
         let _ = writeln!(
             writer,
             "{}",
-            self.theme.paint(
-                "  ┌────────────────────────────────────────────────────────────────┐",
-                palette::BORDER_BLUE,
-                Some(palette::BG_SECONDARY),
-            )
+            self.theme
+                .paint(&top, palette::BORDER_BLUE, Some(palette::BG_SECONDARY))
         );
         let _ = writeln!(
             writer,
             "{}",
             self.theme.paint_bold(
-                "  │                      VALIDMAIL ENGINE                          │",
+                &title_line,
                 palette::ACCENT_BLUE,
                 Some(palette::PANEL_DARK_BLUE),
             )
@@ -298,60 +348,58 @@ impl BulkLiveRenderer {
         let _ = writeln!(
             writer,
             "{}",
-            self.theme.paint(
-                &format!(
-                    "  │   Targets: {:<12}   Workers: {:<8}   Streaming I/O   │",
-                    format_number(total),
-                    workers
-                ),
-                palette::TEXT_MAIN,
-                Some(palette::BG_SECONDARY),
-            )
+            self.theme
+                .paint(&meta_line, palette::TEXT_MAIN, Some(palette::BG_SECONDARY))
         );
         let _ = writeln!(
             writer,
             "{}",
-            self.theme.paint(
-                "  └────────────────────────────────────────────────────────────────┘",
-                palette::BORDER_BLUE,
-                Some(palette::BG_SECONDARY),
-            )
-        );
-        let _ = writeln!(
-            writer,
-            "  {} Loaded {} email addresses.",
             self.theme
-                .paint(self.theme.icons.valid, palette::VALID_GREEN, None),
-            self.theme
-                .paint_bold(&format_number(total), palette::TEXT_MAIN, None)
+                .paint(&bot, palette::BORDER_BLUE, Some(palette::BG_SECONDARY))
         );
+
+        if let Some(n) = total {
+            let _ = writeln!(
+                writer,
+                "  {} Loaded {} email addresses.",
+                self.theme
+                    .paint(self.theme.icons.valid, palette::VALID_GREEN, None),
+                self.theme
+                    .paint_bold(&format_number(n), palette::TEXT_MAIN, None)
+            );
+        } else {
+            let _ = writeln!(
+                writer,
+                "  {} Streaming email addresses in single pass...",
+                self.theme
+                    .paint(self.theme.icons.running, palette::ACCENT_BLUE, None),
+            );
+        }
         let _ = writeln!(writer);
         let _ = writer.flush();
     }
 
     pub fn on_stage(&mut self, email: &str, stage: ValidationStage) {
         let stage_label = match stage {
-            ValidationStage::SyntaxChecked => "Syntax: Valid -> DNS: Queued",
-            ValidationStage::DnsResolving => "Syntax: Valid -> DNS: Resolving...",
-            ValidationStage::DnsResolved => "DNS: Resolved -> MX: Checked",
-            ValidationStage::SmtpProbing => "MX: Found -> SMTP: Probing...",
-            ValidationStage::Completed => "Finalizing classification...",
+            ValidationStage::SyntaxChecked => "Syntax -> DNS",
+            ValidationStage::DnsResolving => "DNS Resolving...",
+            ValidationStage::DnsResolved => "MX Checked -> SMTP",
+            ValidationStage::SmtpProbing => "SMTP Probing...",
+            ValidationStage::Completed => "Classifying...",
         };
-        let truncated = if email.len() > 34 {
-            format!("{}...", &email[..31])
-        } else {
-            email.to_string()
-        };
-        self.active_stage_text = format!("{truncated}  ({stage_label})");
+        let truncated = clamp_plain(email, 32);
+        self.active_stage_text = format!("{truncated} ({stage_label})");
     }
 
     pub fn on_result<W: Write>(&mut self, writer: &mut W, res: &ValidationResult) {
+        let cols = terminal_cols();
+        let email_col = cols.saturating_sub(24).clamp(16, 36);
         let (glyph, color) = status_style(res.status, &self.theme);
+        let email_padded = format!("{:<w$}", clamp_plain(&res.email, email_col), w = email_col);
         let line = format!(
-            "  {} {:<36} {}  {}",
+            "  {} {} {}  {}",
             self.theme.paint_bold(glyph, color, None),
-            self.theme
-                .paint(&truncate_pad(&res.email, 36), palette::TEXT_MAIN, None),
+            self.theme.paint(&email_padded, palette::TEXT_MAIN, None),
             self.theme
                 .paint_bold(&format!("{:<7}", res.status.as_str()), color, None),
             self.theme.paint(
@@ -383,8 +431,12 @@ impl BulkLiveRenderer {
         self.draw_footer(writer, snap);
     }
 
-    pub fn finish<W: Write>(&mut self, writer: &mut W, snap: &StatsSnapshot) {
+    pub fn finish<W: Write>(&mut self, writer: &mut W, snap: &StatsSnapshot, cancelled: bool) {
         if self.theme.animated {
+            if cancelled {
+                // Move to start of current line in case Ctrl+C echoed `^C` without newline.
+                let _ = write!(writer, "\r");
+            }
             self.clear_footer(writer);
             while let Some(line) = self.pending_lines.pop_front() {
                 let _ = writeln!(writer, "{line}");
@@ -407,19 +459,29 @@ impl BulkLiveRenderer {
     }
 
     fn draw_footer<W: Write>(&mut self, writer: &mut W, snap: &StatsSnapshot) {
+        let cols = terminal_cols();
         let spin = spinner_frame(self.tick, self.theme.icons.unicode);
-        let progress = format_progress_bar(snap.completed, snap.total_target, 24, &self.theme);
+        let bar_w = if cols < 52 { 12 } else { 22 };
+        let progress = format_progress_bar(
+            snap.completed,
+            snap.total_target,
+            snap.queued,
+            bar_w,
+            self.tick,
+            &self.theme,
+        );
+        let rule_w = cols.saturating_sub(4).clamp(20, 64);
         let rule = self.theme.paint(
-            "  ────────────────────────────────────────────────────────────────",
+            &format!("  {}", "─".repeat(rule_w)),
             palette::BORDER_BLUE,
             None,
         );
+        let active_plain = clamp_plain(&self.active_stage_text, cols.saturating_sub(16).max(12));
         let active_line = format!(
             "  {} {} {}",
             self.theme.paint(spin, palette::ACCENT_BLUE, None),
             self.theme.paint("Checking:", palette::TEXT_SECONDARY, None),
-            self.theme
-                .paint(&self.active_stage_text, palette::TEXT_MAIN, None)
+            self.theme.paint(&active_plain, palette::TEXT_MAIN, None)
         );
         let stats_hdr = format!(
             "  {} {}",
@@ -428,34 +490,68 @@ impl BulkLiveRenderer {
             self.theme
                 .paint_bold("LIVE STATISTICS", palette::TEXT_MAIN, None)
         );
-        let row1 = format!(
-            "  {} Valid: {:<10} {} Invalid: {:<10} {} Unknown: {:<10}",
-            self.theme
-                .paint(self.theme.icons.valid, palette::VALID_GREEN, None),
-            self.theme
-                .paint_bold(&format_number(snap.valid), palette::VALID_GREEN, None),
-            self.theme
-                .paint(self.theme.icons.invalid, palette::INVALID_RED, None),
-            self.theme
-                .paint_bold(&format_number(snap.invalid), palette::INVALID_RED, None),
-            self.theme
-                .paint(self.theme.icons.unknown, palette::UNKNOWN_YELLOW, None),
-            self.theme
-                .paint_bold(&format_number(snap.unknown), palette::UNKNOWN_YELLOW, None),
-        );
-        let row2 = format!(
-            "  {} Remaining: {:<8} {} Speed: {:.1} emails/sec   {} Elapsed: {}",
-            self.theme
-                .paint(self.theme.icons.running, palette::ACCENT_BLUE, None),
-            self.theme
-                .paint(&format_number(snap.remaining), palette::TEXT_MAIN, None),
-            self.theme
-                .paint(self.theme.icons.speed, palette::ACCENT_BLUE, None),
-            snap.emails_per_sec(),
-            self.theme
-                .paint(self.theme.icons.timer, palette::TEXT_SECONDARY, None),
-            format_elapsed(snap.elapsed),
-        );
+        let row1 = if cols < 56 {
+            format!(
+                "  {} {}  {} {}  {} {}",
+                self.theme
+                    .paint(self.theme.icons.valid, palette::VALID_GREEN, None),
+                self.theme
+                    .paint_bold(&format_number(snap.valid), palette::VALID_GREEN, None),
+                self.theme
+                    .paint(self.theme.icons.invalid, palette::INVALID_RED, None),
+                self.theme
+                    .paint_bold(&format_number(snap.invalid), palette::INVALID_RED, None),
+                self.theme
+                    .paint(self.theme.icons.unknown, palette::UNKNOWN_YELLOW, None),
+                self.theme
+                    .paint_bold(&format_number(snap.unknown), palette::UNKNOWN_YELLOW, None),
+            )
+        } else {
+            format!(
+                "  {} Valid: {:<8} {} Invalid: {:<8} {} Unknown: {:<8}",
+                self.theme
+                    .paint(self.theme.icons.valid, palette::VALID_GREEN, None),
+                self.theme
+                    .paint_bold(&format_number(snap.valid), palette::VALID_GREEN, None),
+                self.theme
+                    .paint(self.theme.icons.invalid, palette::INVALID_RED, None),
+                self.theme
+                    .paint_bold(&format_number(snap.invalid), palette::INVALID_RED, None),
+                self.theme
+                    .paint(self.theme.icons.unknown, palette::UNKNOWN_YELLOW, None),
+                self.theme
+                    .paint_bold(&format_number(snap.unknown), palette::UNKNOWN_YELLOW, None),
+            )
+        };
+        let row2 = if cols < 56 {
+            format!(
+                "  {} {}  {} {:.1}/s  {} {}",
+                self.theme
+                    .paint(self.theme.icons.running, palette::ACCENT_BLUE, None),
+                self.theme
+                    .paint(&format_number(snap.remaining), palette::TEXT_MAIN, None),
+                self.theme
+                    .paint(self.theme.icons.speed, palette::ACCENT_BLUE, None),
+                snap.emails_per_sec(),
+                self.theme
+                    .paint(self.theme.icons.timer, palette::TEXT_SECONDARY, None),
+                format_elapsed(snap.elapsed),
+            )
+        } else {
+            format!(
+                "  {} Remaining: {:<6} {} Speed: {:.1}/s  {} Elapsed: {}",
+                self.theme
+                    .paint(self.theme.icons.running, palette::ACCENT_BLUE, None),
+                self.theme
+                    .paint(&format_number(snap.remaining), palette::TEXT_MAIN, None),
+                self.theme
+                    .paint(self.theme.icons.speed, palette::ACCENT_BLUE, None),
+                snap.emails_per_sec(),
+                self.theme
+                    .paint(self.theme.icons.timer, palette::TEXT_SECONDARY, None),
+                format_elapsed(snap.elapsed),
+            )
+        };
 
         let _ = writeln!(writer);
         let _ = writeln!(writer, "  {progress}");
@@ -466,16 +562,5 @@ impl BulkLiveRenderer {
         let _ = writeln!(writer, "{row2}");
         let _ = writer.flush();
         self.footer_lines = 7;
-    }
-}
-
-fn truncate_pad(s: &str, max_chars: usize) -> String {
-    let char_count = s.chars().count();
-    if char_count <= max_chars {
-        s.to_string()
-    } else {
-        let mut out: String = s.chars().take(max_chars.saturating_sub(3)).collect();
-        out.push_str("...");
-        out
     }
 }

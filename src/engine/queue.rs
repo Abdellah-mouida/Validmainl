@@ -1,8 +1,8 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use tokio::fs::File;
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncSeekExt, BufReader};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
@@ -18,9 +18,12 @@ pub struct EmailJob {
     pub raw_email: String,
 }
 
-/// Counts non-empty trimmed lines in a streaming pass without loading the file into RAM.
-pub async fn count_non_empty_lines(path: &Path) -> Result<u64, ValidMailError> {
-    let file = File::open(path)
+/// Counts non-empty trimmed lines in a streaming pass and rewinds the file back to offset 0.
+pub async fn count_non_empty_lines_on_file(
+    file: &mut File,
+    path: &Path,
+) -> Result<u64, ValidMailError> {
+    file.seek(std::io::SeekFrom::Start(0))
         .await
         .map_err(|source| ValidMailError::InputOpen {
             path: path.to_path_buf(),
@@ -49,22 +52,36 @@ pub async fn count_non_empty_lines(path: &Path) -> Result<u64, ValidMailError> {
         }
     }
 
-    Ok(count)
-}
-
-/// Streams email addresses line-by-line into a bounded channel with backpressure.
-pub async fn stream_email_lines(
-    path: &Path,
-    tx: mpsc::Sender<EmailJob>,
-    stats: Arc<ScanStats>,
-    cancel: CancellationToken,
-) -> Result<(), ValidMailError> {
-    let file = File::open(path)
+    let inner = reader.into_inner();
+    inner
+        .seek(std::io::SeekFrom::Start(0))
         .await
         .map_err(|source| ValidMailError::InputOpen {
             path: path.to_path_buf(),
             source,
         })?;
+    Ok(count)
+}
+
+/// Counts non-empty trimmed lines in a streaming pass without loading the file into RAM.
+pub async fn count_non_empty_lines(path: &Path) -> Result<u64, ValidMailError> {
+    let mut file = File::open(path)
+        .await
+        .map_err(|source| ValidMailError::InputOpen {
+            path: path.to_path_buf(),
+            source,
+        })?;
+    count_non_empty_lines_on_file(&mut file, path).await
+}
+
+/// Streams email addresses line-by-line from an already-opened file into a bounded channel.
+pub async fn stream_email_lines_from_file(
+    file: File,
+    path: PathBuf,
+    tx: mpsc::Sender<EmailJob>,
+    stats: Arc<ScanStats>,
+    cancel: CancellationToken,
+) -> Result<(), ValidMailError> {
     let mut reader = BufReader::with_capacity(IO_BUFFER_CAPACITY, file);
     let mut buf = Vec::with_capacity(512);
     let mut line_number = 0u64;
@@ -79,7 +96,7 @@ pub async fn stream_email_lines(
             _ = cancel.cancelled() => break,
             res = reader.read_until(b'\n', &mut buf) => {
                 res.map_err(|source| ValidMailError::InputOpen {
-                    path: path.to_path_buf(),
+                    path: path.clone(),
                     source,
                 })?
             }
@@ -100,20 +117,38 @@ pub async fn stream_email_lines(
             line_number,
             raw_email: trimmed.to_string(),
         };
-        stats.record_queued();
 
-        tokio::select! {
+        // Reserve a bounded channel slot BEFORE incrementing queued so queued reflects
+        // jobs actually accepted into the pipeline when cancelled mid-stream.
+        let permit = tokio::select! {
             _ = cancel.cancelled() => break,
-            send_res = tx.send(job) => {
-                if send_res.is_err() {
-                    break;
-                }
+            res = tx.reserve() => match res {
+                Ok(p) => p,
+                Err(_) => break,
             }
-        }
+        };
+        stats.record_queued();
+        permit.send(job);
     }
 
     stats.mark_reader_finished();
     Ok(())
+}
+
+/// Streams email addresses line-by-line into a bounded channel with backpressure.
+pub async fn stream_email_lines(
+    path: &Path,
+    tx: mpsc::Sender<EmailJob>,
+    stats: Arc<ScanStats>,
+    cancel: CancellationToken,
+) -> Result<(), ValidMailError> {
+    let file = File::open(path)
+        .await
+        .map_err(|source| ValidMailError::InputOpen {
+            path: path.to_path_buf(),
+            source,
+        })?;
+    stream_email_lines_from_file(file, path.to_path_buf(), tx, stats, cancel).await
 }
 
 #[cfg(test)]

@@ -45,6 +45,7 @@ pub struct RunConfig {
     pub timeout: Duration,
     pub no_color: bool,
     pub json: bool,
+    pub count_first: bool,
 }
 
 impl RunConfig {
@@ -79,6 +80,7 @@ impl RunConfig {
             timeout: Duration::from_secs(args.timeout),
             no_color: args.no_color || env_no_color,
             json: args.json,
+            count_first: args.count_first,
         })
     }
 }
@@ -96,6 +98,7 @@ mod tests {
             timeout: 10,
             no_color: true,
             json: false,
+            count_first: false,
         }
     }
 

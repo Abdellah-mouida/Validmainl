@@ -7,6 +7,7 @@ use crate::validator::{ValidationResult, ValidationStatus};
 
 /// Thread-safe, lock-free progress and outcome counters for bulk scans.
 pub struct ScanStats {
+    has_known_total: AtomicBool,
     total_target: AtomicU64,
     queued: AtomicU64,
     completed: AtomicU64,
@@ -19,9 +20,27 @@ pub struct ScanStats {
 }
 
 impl ScanStats {
+    /// Creates counters with a known pre-counted total target.
     pub fn new(total_target: u64) -> Self {
         Self {
+            has_known_total: AtomicBool::new(true),
             total_target: AtomicU64::new(total_target),
+            queued: AtomicU64::new(0),
+            completed: AtomicU64::new(0),
+            valid: AtomicU64::new(0),
+            invalid: AtomicU64::new(0),
+            unknown: AtomicU64::new(0),
+            skipped_lines: AtomicU64::new(0),
+            reader_finished: AtomicBool::new(false),
+            started_at: Instant::now(),
+        }
+    }
+
+    /// Creates counters for one-pass streaming where total targets are discovered on the fly.
+    pub fn streaming() -> Self {
+        Self {
+            has_known_total: AtomicBool::new(false),
+            total_target: AtomicU64::new(0),
             queued: AtomicU64::new(0),
             completed: AtomicU64::new(0),
             valid: AtomicU64::new(0),
@@ -35,6 +54,7 @@ impl ScanStats {
 
     pub fn set_total_target(&self, total: u64) {
         self.total_target.store(total, Ordering::Relaxed);
+        self.has_known_total.store(true, Ordering::Relaxed);
     }
 
     pub fn record_queued(&self) {
@@ -50,7 +70,11 @@ impl ScanStats {
     }
 
     pub fn record_result(&self, result: &ValidationResult) {
-        match result.status {
+        self.record_status(result.status);
+    }
+
+    pub fn record_status(&self, status: ValidationStatus) {
+        match status {
             ValidationStatus::Valid => {
                 self.valid.fetch_add(1, Ordering::Relaxed);
             }
@@ -65,7 +89,8 @@ impl ScanStats {
     }
 
     pub fn snapshot(&self) -> StatsSnapshot {
-        let total_target = self.total_target.load(Ordering::Relaxed);
+        let has_known_total = self.has_known_total.load(Ordering::Relaxed);
+        let total_target_raw = self.total_target.load(Ordering::Relaxed);
         let queued = self.queued.load(Ordering::Relaxed);
         let completed = self.completed.load(Ordering::Relaxed);
         let valid = self.valid.load(Ordering::Relaxed);
@@ -74,15 +99,17 @@ impl ScanStats {
         let skipped_lines = self.skipped_lines.load(Ordering::Relaxed);
         let reader_finished = self.reader_finished.load(Ordering::Relaxed);
 
-        let effective_total = if reader_finished {
-            queued
+        let total_target = if reader_finished {
+            Some(queued)
+        } else if has_known_total {
+            Some(total_target_raw.max(queued))
         } else {
-            total_target.max(queued)
+            None
         };
-        let remaining = effective_total.saturating_sub(completed);
+        let remaining = total_target.unwrap_or(queued).saturating_sub(completed);
 
         StatsSnapshot {
-            total_target: effective_total,
+            total_target,
             queued,
             completed,
             valid,
@@ -99,7 +126,7 @@ impl ScanStats {
 /// Point-in-time immutable summary of scan metrics.
 #[derive(Debug, Clone, Serialize)]
 pub struct StatsSnapshot {
-    pub total_target: u64,
+    pub total_target: Option<u64>,
     pub queued: u64,
     pub completed: u64,
     pub valid: u64,
@@ -126,11 +153,12 @@ impl StatsSnapshot {
         }
     }
 
-    pub fn progress_ratio(&self) -> f64 {
-        if self.total_target == 0 {
-            if self.reader_finished { 1.0 } else { 0.0 }
+    pub fn progress_ratio(&self) -> Option<f64> {
+        let total = self.total_target?;
+        if total == 0 {
+            Some(if self.reader_finished { 1.0 } else { 0.0 })
         } else {
-            (self.completed as f64 / self.total_target as f64).clamp(0.0, 1.0)
+            Some((self.completed as f64 / total as f64).clamp(0.0, 1.0))
         }
     }
 
@@ -195,6 +223,7 @@ mod tests {
         stats.mark_reader_finished();
 
         let snap = stats.snapshot();
+        assert_eq!(snap.total_target, Some(3));
         assert_eq!(snap.completed, 3);
         assert_eq!(snap.valid, 1);
         assert_eq!(snap.invalid, 1);
@@ -202,5 +231,24 @@ mod tests {
         assert_eq!(snap.skipped_lines, 2);
         assert_eq!(snap.remaining, 0);
         assert!((snap.valid_rate_pct() - 33.3333).abs() < 0.01);
+    }
+
+    #[test]
+    fn streaming_stats_start_unknown_and_finalize_at_eof() {
+        let stats = ScanStats::streaming();
+        stats.record_queued();
+        stats.record_queued();
+        stats.record_result(&fake_result(ValidationStatus::Valid));
+
+        let mid = stats.snapshot();
+        assert_eq!(mid.total_target, None);
+        assert_eq!(mid.remaining, 1);
+        assert_eq!(mid.progress_ratio(), None);
+
+        stats.mark_reader_finished();
+        let done = stats.snapshot();
+        assert_eq!(done.total_target, Some(2));
+        assert_eq!(done.remaining, 1);
+        assert_eq!(done.progress_ratio(), Some(0.5));
     }
 }

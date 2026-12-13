@@ -1,9 +1,22 @@
 use std::io::Write;
 use std::path::Path;
 
+use crossterm::terminal;
+
 use crate::engine::StatsSnapshot;
 use crate::output::animation::{format_elapsed, format_number};
 use crate::output::colors::{Theme, palette};
+
+fn center_box_line(text: &str, inner_w: usize) -> String {
+    let char_len = text.chars().count();
+    if char_len >= inner_w {
+        let clipped: String = text.chars().take(inner_w).collect();
+        return format!("  ║{clipped}║");
+    }
+    let left = (inner_w - char_len) / 2;
+    let right = inner_w - char_len - left;
+    format!("  ║{}{}{}║", " ".repeat(left), text, " ".repeat(right))
+}
 
 /// Renders the final scan completion card for bulk mode.
 pub fn render_bulk_summary<W: Write>(
@@ -13,17 +26,23 @@ pub fn render_bulk_summary<W: Write>(
     export_path: Option<&Path>,
     theme: &Theme,
 ) {
-    let title = if cancelled {
-        "  ║                   SCAN INTERRUPTED (CTRL+C)                  ║"
+    let cols = terminal::size()
+        .map(|(c, _)| c as usize)
+        .unwrap_or(80)
+        .max(32);
+    let inner_w = cols.saturating_sub(4).clamp(28, 64);
+
+    let title_text = if cancelled {
+        "SCAN INTERRUPTED (CTRL+C)"
     } else {
-        "  ║                        SCAN COMPLETED                          ║"
+        "SCAN COMPLETED"
     };
 
     let _ = writeln!(
         writer,
         "{}",
         theme.paint(
-            "  ╔════════════════════════════════════════════════════════════════╗",
+            &format!("  ╔{}╗", "═".repeat(inner_w)),
             palette::BORDER_BLUE,
             Some(palette::BG_SECONDARY),
         )
@@ -31,13 +50,17 @@ pub fn render_bulk_summary<W: Write>(
     let _ = writeln!(
         writer,
         "{}",
-        theme.paint_bold(title, palette::ACCENT_BLUE, Some(palette::PANEL_DARK_BLUE))
+        theme.paint_bold(
+            &center_box_line(title_text, inner_w),
+            palette::ACCENT_BLUE,
+            Some(palette::PANEL_DARK_BLUE)
+        )
     );
     let _ = writeln!(
         writer,
         "{}",
         theme.paint(
-            "  ╚════════════════════════════════════════════════════════════════╝",
+            &format!("  ╚{}╝", "═".repeat(inner_w)),
             palette::BORDER_BLUE,
             Some(palette::BG_SECONDARY),
         )
@@ -90,7 +113,7 @@ pub fn render_bulk_summary<W: Write>(
         writer,
         "{}",
         theme.paint(
-            "  ────────────────────────────────────────────────────────────────",
+            &format!("  {}", "─".repeat(inner_w)),
             palette::BORDER_BLUE,
             None,
         )

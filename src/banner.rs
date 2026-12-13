@@ -1,6 +1,8 @@
 use std::io::Write;
 use std::time::Duration;
 
+use crossterm::terminal;
+
 use crate::VERSION;
 use crate::output::colors::{Theme, palette};
 
@@ -21,12 +23,28 @@ const ASCII_LOGO_LINES: [&str; 5] = [
     "   \\_/ \\__,_|_|_|\\__,_|_|  |_|\\__,_|_|_|",
 ];
 
+fn center_in_width(text: &str, width: usize) -> String {
+    let text_len = text.chars().count();
+    if text_len >= width {
+        return text.chars().take(width).collect();
+    }
+    let left = (width - text_len) / 2;
+    format!("{}{}", " ".repeat(left), text)
+}
+
 /// Renders the ValidMail startup branding immediately on launch with a brief optional pulse.
 pub async fn render_startup_banner<W: Write>(writer: &mut W, theme: &Theme) {
-    let lines: &[&str] = if theme.icons.unicode {
+    let cols = terminal::size()
+        .map(|(c, _)| c as usize)
+        .unwrap_or(80)
+        .max(32);
+
+    let lines: &[&str] = if theme.icons.unicode && cols >= 70 {
         &LOGO_LINES
-    } else {
+    } else if cols >= 44 {
         &ASCII_LOGO_LINES
+    } else {
+        &["VALIDMAIL"]
     };
 
     let gradient = [
@@ -73,18 +91,22 @@ pub async fn render_startup_banner<W: Write>(writer: &mut W, theme: &Theme) {
         }
     }
 
+    let banner_w = cols.saturating_sub(4).clamp(24, 66);
     let subtitle = theme.paint_bold(
-        "                    EMAIL VALIDATION ENGINE",
+        &format!("  {}", center_in_width("EMAIL VALIDATION ENGINE", banner_w)),
         palette::TEXT_MAIN,
         Some(palette::BG_PRIMARY),
     );
     let ver_line = theme.paint(
-        &format!("                         Version {VERSION}"),
+        &format!(
+            "  {}",
+            center_in_width(&format!("Version {VERSION}"), banner_w)
+        ),
         palette::TEXT_SECONDARY,
         Some(palette::BG_PRIMARY),
     );
     let rule = theme.paint(
-        "  ──────────────────────────────────────────────────────────────────",
+        &format!("  {}", "─".repeat(banner_w)),
         palette::BORDER_BLUE,
         Some(palette::BG_PRIMARY),
     );

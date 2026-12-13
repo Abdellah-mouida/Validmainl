@@ -1,11 +1,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use tokio::fs::File;
 use tokio::sync::mpsc;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 
-use crate::engine::queue::{EmailJob, stream_email_lines};
+use crate::engine::queue::{EmailJob, stream_email_lines_from_file};
 use crate::engine::stats::{ScanStats, StatsSnapshot};
 use crate::utils::ValidMailError;
 use crate::validator::ValidationResult;
@@ -22,8 +23,9 @@ pub enum EngineEvent {
     ReaderError(String),
 }
 
-/// Runs streaming bulk validation with bounded queues and bounded worker concurrency.
-pub async fn run_bulk_engine(
+/// Runs streaming bulk validation from an already-opened input file (single-pass I/O).
+pub async fn run_bulk_engine_from_file(
+    input_file: File,
     input_path: PathBuf,
     workers: usize,
     validator: Arc<EmailValidator>,
@@ -38,7 +40,14 @@ pub async fn run_bulk_engine(
     let reader_cancel = cancel.clone();
     let reader_event_tx = event_tx.clone();
     let reader_handle = tokio::spawn(async move {
-        if let Err(err) = stream_email_lines(&input_path, job_tx, reader_stats, reader_cancel).await
+        if let Err(err) = stream_email_lines_from_file(
+            input_file,
+            input_path,
+            job_tx,
+            reader_stats,
+            reader_cancel,
+        )
+        .await
         {
             let _ = reader_event_tx
                 .send(EngineEvent::ReaderError(err.to_string()))
@@ -79,8 +88,12 @@ pub async fn run_bulk_engine(
                                     });
                                 })
                                 .await;
-                            s.record_result(&result);
-                            let _ = tx.send(EngineEvent::Result(Box::new(result))).await;
+                            // Wait for the result event to be queued before updating stats so
+                            // completed counts and emitted/exported results stay aligned.
+                            let status = result.status;
+                            if tx.send(EngineEvent::Result(Box::new(result))).await.is_ok() {
+                                s.record_status(status);
+                            }
                         });
                     }
                     None => {
@@ -99,7 +112,7 @@ pub async fn run_bulk_engine(
         }
     }
 
-    // Drain any aborted/finished tasks cleanly.
+    // Drain any aborted/finished worker tasks cleanly so no task holds `event_tx` or sockets.
     while active.join_next().await.is_some() {}
 
     match reader_handle.await {
@@ -109,4 +122,25 @@ pub async fn run_bulk_engine(
     }
 
     Ok(stats.snapshot())
+}
+
+/// Opens `input_path` and runs streaming bulk validation with bounded queues and concurrency.
+pub async fn run_bulk_engine(
+    input_path: PathBuf,
+    workers: usize,
+    validator: Arc<EmailValidator>,
+    stats: Arc<ScanStats>,
+    event_tx: mpsc::Sender<EngineEvent>,
+    cancel: CancellationToken,
+) -> Result<StatsSnapshot, ValidMailError> {
+    let file = File::open(&input_path)
+        .await
+        .map_err(|source| ValidMailError::InputOpen {
+            path: input_path.clone(),
+            source,
+        })?;
+    run_bulk_engine_from_file(
+        file, input_path, workers, validator, stats, event_tx, cancel,
+    )
+    .await
 }
