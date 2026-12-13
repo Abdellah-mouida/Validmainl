@@ -39,6 +39,7 @@ fn mock_backends() -> (Arc<CachedDnsLookup>, Arc<MockSmtpProber>) {
         SmtpReport {
             outcome: SmtpOutcome::TemporaryFailure,
             host_tried: Some("gmail-smtp-in.l.google.com".to_string()),
+            tls_upgraded: false,
             status_code: Some(450),
             enhanced_code: Some("4.2.1".to_string()),
             banner: None,

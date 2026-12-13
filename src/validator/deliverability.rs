@@ -608,6 +608,30 @@ fn classify_deliverability(
                     msg,
                 )
             }
+            SmtpOutcome::TlsFailed => {
+                let msg = format!(
+                    "Syntax and MX verified, but SMTP STARTTLS negotiation failed (plaintext fallback refused): {}",
+                    smtp_report.detail
+                );
+                (
+                    ValidationStatus::Unknown,
+                    Confidence::Medium,
+                    StageSummary {
+                        state: StageState::Uncertain,
+                        label: "TLS failed".to_string(),
+                        detail: smtp_report.detail.clone(),
+                    },
+                    StageSummary {
+                        state: StageState::Uncertain,
+                        label: "Not confirmed".to_string(),
+                        detail:
+                            "STARTTLS handshake/verification failed; plaintext fallback refused"
+                                .to_string(),
+                    },
+                    MailboxVerdict::Inconclusive,
+                    msg,
+                )
+            }
             SmtpOutcome::ProtocolError | SmtpOutcome::Skipped => {
                 let msg = format!(
                     "Syntax and MX verified, but SMTP mailbox check was inconclusive: {}",
@@ -715,6 +739,7 @@ mod tests {
             SmtpReport {
                 outcome: SmtpOutcome::Timeout,
                 host_tried: Some("gmail-smtp-in.l.google.com".to_string()),
+                tls_upgraded: false,
                 status_code: None,
                 enhanced_code: None,
                 banner: None,

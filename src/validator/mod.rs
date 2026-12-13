@@ -112,6 +112,7 @@ pub enum SmtpOutcome {
     RateLimited,
     ConnectionRefused,
     Timeout,
+    TlsFailed,
     ProtocolError,
     Skipped,
 }
@@ -121,6 +122,7 @@ pub enum SmtpOutcome {
 pub struct SmtpReport {
     pub outcome: SmtpOutcome,
     pub host_tried: Option<String>,
+    pub tls_upgraded: bool,
     pub status_code: Option<u16>,
     pub enhanced_code: Option<String>,
     pub banner: Option<String>,

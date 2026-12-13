@@ -174,15 +174,23 @@ pub fn render_single_result<W: Write>(writer: &mut W, res: &ValidationResult, th
     }
     print_stage_row(writer, "SMTP", &res.smtp, theme);
     if let Some(smtp) = &res.smtp_report
-        && let Some(code) = smtp.status_code
+        && (smtp.status_code.is_some() || smtp.tls_upgraded)
     {
         let enh = smtp.enhanced_code.as_deref().unwrap_or("-");
         let host = smtp.host_tried.as_deref().unwrap_or("-");
+        let code_str = smtp
+            .status_code
+            .map_or_else(|| "-".to_string(), |c| c.to_string());
+        let tls_label = if smtp.tls_upgraded {
+            "STARTTLS=ok"
+        } else {
+            "STARTTLS=off"
+        };
         let _ = writeln!(
             writer,
             "               {}",
             theme.paint(
-                &format!("host={host}  code={code} ({enh})"),
+                &format!("host={host}  code={code_str} ({enh})  {tls_label}"),
                 palette::TEXT_SECONDARY,
                 None
             )
