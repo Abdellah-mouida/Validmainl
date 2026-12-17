@@ -110,12 +110,21 @@ validmail -f emails.txt --no-color
 ### Statuses
 
 - **`✓ VALID`:** Syntax and mail infrastructure are valid, and either the SMTP server accepted `RCPT TO` or the provider explicitly accepts mail for valid domains.
-- **`✗ INVALID`:** Definitive failure—malformed syntax, nonexistent domain (`NXDOMAIN`), Null MX (`0 .`), missing mail infrastructure, or an explicit permanent recipient rejection (`550 5.1.1`).
+- **`✗ INVALID`:** Definitive failure—malformed syntax, nonexistent domain (`NXDOMAIN`), Null MX (`0 .`), missing mail infrastructure, or a provider-specific definitive recipient rejection. For consumer Gmail, only an SMTP `550 5.1.1` response is treated as evidence that the recipient does not exist.
 - **`? UNKNOWN`:** Verification could not be completed definitively—DNS timeout/SERVFAIL, TCP port 25 timeout/refused, STARTTLS negotiation or certificate verification failure, greylisting (`450`/`451`), rate limiting (`421`), or IP/policy blocks (`550 5.7.1`). All completed stage evidence is preserved alongside the reason.
 
 ### Gmail & Anti-Enumeration Limitations
 
-No external unauthenticated tool can guarantee mailbox existence for `@gmail.com` or Google Workspace addresses when Google obscures or rate-limits `RCPT TO` enumeration. ValidMail **never fabricates mailbox confirmation**: when Gmail/Google Workspace accepts `RCPT TO`, ValidMail reports `VALID` with `Medium` confidence and `Mailbox: ? Not confirmed` (`unconfirmed_anti_enumeration`), explicitly stating that infrastructure and SMTP acceptance succeeded while mailbox existence remains unconfirmed.
+No external unauthenticated tool can guarantee mailbox existence for `@gmail.com` or Google Workspace addresses: Google may obscure recipient status, rate-limit probes, or reject a probe for reasons unrelated to whether the inbox exists.
+
+ValidMail now applies a conservative Gmail-specific rejection rule:
+
+- **`550 5.1.1` from a Gmail MX:** classified as `INVALID` with high confidence and a rejected-mailbox verdict. This is Google's specific permanent unknown-recipient response.
+- **Other permanent Gmail rejections (including policy/status codes such as `5.7.1`):** classified as `UNKNOWN`, not as a nonexistent inbox. The SMTP response is retained as evidence.
+- **Gmail `RCPT TO` acceptance:** classified as `VALID` with medium confidence, while the mailbox verdict remains `Not confirmed`. Acceptance alone is not proof that the inbox exists.
+- **Temporary failures, throttling, connection failures, and ambiguous responses:** remain `UNKNOWN`.
+
+This special-case rule applies to `gmail.com` and `googlemail.com`; it does not assume that every Google Workspace domain has the same recipient-response semantics. A verification email that the recipient opens remains the reliable way to prove inbox control. Even with this improvement, SMTP probing cannot guarantee a complete list of existing and nonexistent Gmail inboxes.
 
 ## Architecture & Performance
 
