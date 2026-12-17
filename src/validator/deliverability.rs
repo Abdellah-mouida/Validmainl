@@ -204,6 +204,16 @@ fn is_anti_enumeration_provider(provider_hint: Option<&str>) -> bool {
         .is_some_and(|p| p.contains("Google") || p.contains("Microsoft") || p.contains("Yahoo"))
 }
 
+fn is_consumer_gmail_address(email: &str) -> bool {
+    email
+        .rsplit_once('@')
+        .is_some_and(|(_, domain)| matches!(domain.to_ascii_lowercase().as_str(), "gmail.com" | "googlemail.com"))
+}
+
+fn is_definitive_gmail_nonexistent_rejection(report: &SmtpReport) -> bool {
+    report.status_code == Some(550) && report.enhanced_code.as_deref() == Some("5.1.1")
+}
+
 fn build_syntax_failure(
     email: &str,
     syntax_report: SyntaxReport,
@@ -520,22 +530,52 @@ fn classify_deliverability(
                 } else {
                     format!("Mail server permanently rejected recipient: {raw}")
                 };
-                (
-                    ValidationStatus::Invalid,
-                    Confidence::High,
-                    StageSummary {
-                        state: StageState::Passed,
-                        label: "Reachable".to_string(),
-                        detail: smtp_report.detail.clone(),
-                    },
-                    StageSummary {
-                        state: StageState::Failed,
-                        label: "Rejected".to_string(),
-                        detail: msg.clone(),
-                    },
-                    MailboxVerdict::ConfirmedRejected,
-                    msg,
-                )
+
+                // Gmail's generic 5xx responses are not enough to prove that a
+                // mailbox is missing. Only its specific 550 5.1.1 response is
+                // treated as a definitive nonexistent-recipient signal.
+                if is_consumer_gmail_address(&email)
+                    && !is_definitive_gmail_nonexistent_rejection(&smtp_report)
+                {
+                    let cautious_msg = format!(
+                        "Gmail returned a permanent SMTP rejection, but code {} / {} does not conclusively identify a nonexistent mailbox; mailbox status is unknown",
+                        smtp_report.status_code.map_or_else(|| "unknown".to_string(), |code| code.to_string()),
+                        smtp_report.enhanced_code.as_deref().unwrap_or("no enhanced status code")
+                    );
+                    (
+                        ValidationStatus::Unknown,
+                        Confidence::Low,
+                        StageSummary {
+                            state: StageState::Uncertain,
+                            label: "Inconclusive".to_string(),
+                            detail: smtp_report.detail.clone(),
+                        },
+                        StageSummary {
+                            state: StageState::Uncertain,
+                            label: "Not confirmed".to_string(),
+                            detail: cautious_msg.clone(),
+                        },
+                        MailboxVerdict::Inconclusive,
+                        cautious_msg,
+                    )
+                } else {
+                    (
+                        ValidationStatus::Invalid,
+                        Confidence::High,
+                        StageSummary {
+                            state: StageState::Passed,
+                            label: "Reachable".to_string(),
+                            detail: smtp_report.detail.clone(),
+                        },
+                        StageSummary {
+                            state: StageState::Failed,
+                            label: "Rejected".to_string(),
+                            detail: msg.clone(),
+                        },
+                        MailboxVerdict::ConfirmedRejected,
+                        msg,
+                    )
+                }
             }
             SmtpOutcome::RateLimited => {
                 let msg = format!(
@@ -718,6 +758,82 @@ mod tests {
         );
         assert_eq!(result.mailbox.state, StageState::Uncertain);
         assert!(result.reason.contains("anti-enumeration"));
+    }
+
+    #[tokio::test]
+    async fn gmail_specific_550_5_1_1_is_classified_as_nonexistent() {
+        let (dns, smtp, validator) = setup_validator();
+        dns.insert_mx(
+            "gmail.com",
+            MxLookupOutcome::Records(vec![MxHost {
+                priority: 5,
+                exchange: "gmail-smtp-in.l.google.com".to_string(),
+            }]),
+        );
+        dns.insert_ips(
+            "gmail-smtp-in.l.google.com",
+            IpLookupOutcome::Found(vec![IpAddr::V4(Ipv4Addr::new(142, 250, 1, 26))]),
+        );
+        smtp.insert(
+            "missing@gmail.com",
+            SmtpReport {
+                outcome: SmtpOutcome::RejectedPermanent,
+                host_tried: Some("gmail-smtp-in.l.google.com".to_string()),
+                tls_upgraded: true,
+                status_code: Some(550),
+                enhanced_code: Some("5.1.1".to_string()),
+                banner: None,
+                capabilities: Vec::new(),
+                raw_reply: Some("550 5.1.1 The email account that you tried to reach does not exist".to_string()),
+                detail: "SMTP RCPT permanently rejected (550)".to_string(),
+            },
+        );
+
+        let result = validator
+            .validate("missing@gmail.com", CancellationToken::new())
+            .await;
+
+        assert_eq!(result.status, ValidationStatus::Invalid);
+        assert_eq!(result.confidence, Confidence::High);
+        assert_eq!(result.mailbox_verdict, MailboxVerdict::ConfirmedRejected);
+    }
+
+    #[tokio::test]
+    async fn ambiguous_gmail_permanent_rejection_remains_unknown() {
+        let (dns, smtp, validator) = setup_validator();
+        dns.insert_mx(
+            "gmail.com",
+            MxLookupOutcome::Records(vec![MxHost {
+                priority: 5,
+                exchange: "gmail-smtp-in.l.google.com".to_string(),
+            }]),
+        );
+        dns.insert_ips(
+            "gmail-smtp-in.l.google.com",
+            IpLookupOutcome::Found(vec![IpAddr::V4(Ipv4Addr::new(142, 250, 1, 26))]),
+        );
+        smtp.insert(
+            "maybe@gmail.com",
+            SmtpReport {
+                outcome: SmtpOutcome::RejectedPermanent,
+                host_tried: Some("gmail-smtp-in.l.google.com".to_string()),
+                tls_upgraded: true,
+                status_code: Some(550),
+                enhanced_code: Some("5.7.1".to_string()),
+                banner: None,
+                capabilities: Vec::new(),
+                raw_reply: Some("550 5.7.1 Service unavailable".to_string()),
+                detail: "SMTP policy rejection (550)".to_string(),
+            },
+        );
+
+        let result = validator
+            .validate("maybe@gmail.com", CancellationToken::new())
+            .await;
+
+        assert_eq!(result.status, ValidationStatus::Unknown);
+        assert_eq!(result.confidence, Confidence::Low);
+        assert_eq!(result.mailbox_verdict, MailboxVerdict::Inconclusive);
     }
 
     #[tokio::test]
