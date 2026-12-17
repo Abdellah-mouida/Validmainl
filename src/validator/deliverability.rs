@@ -205,9 +205,12 @@ fn is_anti_enumeration_provider(provider_hint: Option<&str>) -> bool {
 }
 
 fn is_consumer_gmail_address(email: &str) -> bool {
-    email
-        .rsplit_once('@')
-        .is_some_and(|(_, domain)| matches!(domain.to_ascii_lowercase().as_str(), "gmail.com" | "googlemail.com"))
+    email.rsplit_once('@').is_some_and(|(_, domain)| {
+        matches!(
+            domain.to_ascii_lowercase().as_str(),
+            "gmail.com" | "googlemail.com"
+        )
+    })
 }
 
 fn is_definitive_gmail_nonexistent_rejection(report: &SmtpReport) -> bool {
@@ -539,8 +542,13 @@ fn classify_deliverability(
                 {
                     let cautious_msg = format!(
                         "Gmail returned a permanent SMTP rejection, but code {} / {} does not conclusively identify a nonexistent mailbox; mailbox status is unknown",
-                        smtp_report.status_code.map_or_else(|| "unknown".to_string(), |code| code.to_string()),
-                        smtp_report.enhanced_code.as_deref().unwrap_or("no enhanced status code")
+                        smtp_report
+                            .status_code
+                            .map_or_else(|| "unknown".to_string(), |code| code.to_string()),
+                        smtp_report
+                            .enhanced_code
+                            .as_deref()
+                            .unwrap_or("no enhanced status code")
                     );
                     (
                         ValidationStatus::Unknown,
@@ -784,7 +792,10 @@ mod tests {
                 enhanced_code: Some("5.1.1".to_string()),
                 banner: None,
                 capabilities: Vec::new(),
-                raw_reply: Some("550 5.1.1 The email account that you tried to reach does not exist".to_string()),
+                raw_reply: Some(
+                    "550 5.1.1 The email account that you tried to reach does not exist"
+                        .to_string(),
+                ),
                 detail: "SMTP RCPT permanently rejected (550)".to_string(),
             },
         );
